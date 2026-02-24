@@ -1,0 +1,109 @@
+# Prometheus Configuration
+# Enterprise Talent Suite
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'ets-platform'
+    environment: 'development'
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files:
+  - '/etc/prometheus/rules/*.yml'
+
+scrape_configs:
+  # Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # API Gateway
+  - job_name: 'api-gateway'
+    static_configs:
+      - targets: ['api-gateway:8001']
+
+  # Backend Services
+  - job_name: 'auth-service'
+    static_configs:
+      - targets: ['auth-service:3001']
+    metrics_path: '/metrics'
+
+  - job_name: 'user-service'
+    static_configs:
+      - targets: ['user-service:3002']
+    metrics_path: '/metrics'
+
+  - job_name: 'job-service'
+    static_configs:
+      - targets: ['job-service:3003']
+    metrics_path: '/metrics'
+
+  - job_name: 'candidate-service'
+    static_configs:
+      - targets: ['candidate-service:3004']
+    metrics_path: '/metrics'
+
+  - job_name: 'video-service'
+    static_configs:
+      - targets: ['video-service:3005']
+    metrics_path: '/metrics'
+
+  - job_name: 'test-engine'
+    static_configs:
+      - targets: ['test-engine:3007']
+    metrics_path: '/metrics'
+
+  - job_name: 'ai-service'
+    static_configs:
+      - targets: ['ai-service:8000']
+    metrics_path: '/metrics'
+
+  - job_name: 'workflow-service'
+    static_configs:
+      - targets: ['workflow-service:3009']
+    metrics_path: '/metrics'
+
+  - job_name: 'notification-service'
+    static_configs:
+      - targets: ['notification-service:3010']
+    metrics_path: '/metrics'
+
+  - job_name: 'analytics-service'
+    static_configs:
+      - targets: ['analytics-service:3011']
+    metrics_path: '/metrics'
+
+  - job_name: 'billing-service'
+    static_configs:
+      - targets: ['billing-service:3012']
+    metrics_path: '/metrics'
+
+  # Database
+  - job_name: 'postgres-exporter'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  # Redis
+  - job_name: 'redis-exporter'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  # Node Exporter
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+
+  # Cadvisor (Container metrics)
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+
+  # Nginx
+  - job_name: 'nginx'
+    static_configs:
+      - targets: ['nginx-exporter:9113']

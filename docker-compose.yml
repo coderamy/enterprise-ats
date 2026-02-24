@@ -1,0 +1,538 @@
+version: '3.9'
+
+services:
+  # ============================================
+  # API Gateway
+  # ============================================
+  api-gateway:
+    image: kong:3.4
+    container_name: ets-api-gateway
+    ports:
+      - "8000:8000"
+      - "8443:8443"
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: postgres
+      KONG_PG_PORT: 5432
+      KONG_PG_DATABASE: ets_gateway
+      KONG_PG_USER: ets_user
+      KONG_PG_PASSWORD: ${DB_PASSWORD:-ets_password_2024}
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_LOG_LEVEL: info
+    volumes:
+      - ./config/kong:/kong/declarative
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  # ============================================
+  # Backend Services
+  # ============================================
+  auth-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-auth-service
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      JWT_EXPIRY: 15m
+      REFRESH_TOKEN_EXPIRY: 7d
+      SMTP_HOST: ${SMTP_HOST:-mailhog}
+      SMTP_PORT: 1025
+      SMTP_USER: ""
+      SMTP_PASS: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-user-service
+    ports:
+      - "3002:3002"
+    environment:
+      NODE_ENV: development
+      PORT: 3002
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  job-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-job-service
+    ports:
+      - "3003:3003"
+    environment:
+      NODE_ENV: development
+      PORT: 3003
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  candidate-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-candidate-service
+    ports:
+      - "3004:3004"
+    environment:
+      NODE_ENV: development
+      PORT: 3004
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      MINIO_URL: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  video-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-video-service
+    ports:
+      - "3005:3005"
+      - "3006:3006/udp"
+    environment:
+      NODE_ENV: development
+      PORT: 3005
+      MEDIASOUP_PORT_MIN: 40000
+      MEDIASOUP_PORT_MAX: 49999
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  test-engine:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-test-engine
+    ports:
+      - "3007:3007"
+    environment:
+      NODE_ENV: development
+      PORT: 3007
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      DOCKER_HOST: ${DOCKER_HOST:-tcp://docker-proxy:2375}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
+      docker-proxy:
+        condition: service_started
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: ets-ai-service
+    ports:
+      - "3008:8000"
+    environment:
+      PYTHONUNBUFFERED: 1
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      REDIS_URL: redis://redis:6379
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-sk-test-key}
+      MODEL_CACHE_DIR: /app/models
+    volumes:
+      - ai-models:/app/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  workflow-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-workflow-service
+    ports:
+      - "3009:3009"
+    environment:
+      NODE_ENV: development
+      PORT: 3009
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      RABBITMQ_URL: amqp://ets_user:${DB_PASSWORD:-ets_password_2024}@rabbitmq:5672
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-notification-service
+    ports:
+      - "3010:3010"
+    environment:
+      NODE_ENV: development
+      PORT: 3010
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      RABBITMQ_URL: amqp://ets_user:${DB_PASSWORD:-ets_password_2024}@rabbitmq:5672
+      SMTP_HOST: ${SMTP_HOST:-mailhog}
+      SMTP_PORT: 1025
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  analytics-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-analytics-service
+    ports:
+      - "3011:3011"
+    environment:
+      NODE_ENV: development
+      PORT: 3011
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      MONGO_URI: mongodb://mongo_user:${DB_PASSWORD:-ets_password_2024}@mongodb:27017/ets_analytics
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  billing-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ets-billing-service
+    ports:
+      - "3012:3012"
+    environment:
+      NODE_ENV: development
+      PORT: 3012
+      DATABASE_URL: postgresql://ets_user:${DB_PASSWORD:-ets_password_2024}@postgres:5432/ets_platform
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_xxx}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_xxx}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  # ============================================
+  # Frontend
+  # ============================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ets-frontend
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      VITE_API_URL: http://localhost:8000
+      VITE_WS_URL: ws://localhost:8000
+    volumes:
+      - ./frontend/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./frontend/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - api-gateway
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  # ============================================
+  # Data Stores
+  # ============================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: ets-postgres
+    environment:
+      POSTGRES_USER: ets_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ets_password_2024}
+      POSTGRES_DB: ets_platform
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ets_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:7
+    container_name: ets-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mongo_user
+      MONGO_INITDB_ROOT_PASSWORD: ${DB_PASSWORD:-ets_password_2024}
+      MONGO_INITDB_DATABASE: ets_analytics
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: ets-redis
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: ets-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - ELASTIC_PASSWORD=${DB_PASSWORD:-ets_password_2024}
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    container_name: ets-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: ets-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ets_user
+      RABBITMQ_DEFAULT_PASS: ${DB_PASSWORD:-ets_password_2024}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  # ============================================
+  # Development Tools
+  # ============================================
+  mailhog:
+    image: mailhog/mailhog
+    container_name: ets-mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: ets-portainer
+    ports:
+      - "9443:9443"
+      - "9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  # Docker proxy for code execution sandbox
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy
+    container_name: ets-docker-proxy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - CONTAINERS=1
+      - BUILD=0
+      - COMMIT=0
+      - CONTAINER=0
+      - DIST=0
+      - EXEC=0
+      - IMAGE=0
+      - INFO=0
+      - LOGS=0
+      - NETWORKS=0
+      - NODES=0
+      - PLUGINS=0
+      - SERVICES=0
+      - SWARM=0
+      - SYSTEM=0
+      - TASKS=0
+      - VOLUMES=0
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  # ============================================
+  # Monitoring
+  # ============================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ets-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ets-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+    volumes:
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+      - grafana-data:/var/lib/grafana
+    networks:
+      - ets-network
+    restart: unless-stopped
+
+# ============================================
+# Networks
+# ============================================
+networks:
+  ets-network:
+    driver: bridge
+
+# ============================================
+# Volumes
+# ============================================
+volumes:
+  postgres-data:
+  mongodb-data:
+  redis-data:
+  elasticsearch-data:
+  minio-data:
+  rabbitmq-data:
+  portainer-data:
+  prometheus-data:
+  grafana-data:
+  ai-models:

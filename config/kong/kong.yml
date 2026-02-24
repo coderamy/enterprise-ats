@@ -1,0 +1,289 @@
+# Kong API Gateway Configuration
+# Enterprise Talent Suite
+
+_format_version: "3.0"
+
+# ============================================
+# Services
+# ============================================
+
+services:
+  # Auth Service
+  - name: auth-service
+    url: http://auth-service:3001
+    routes:
+      - name: auth-routes
+        paths:
+          - /api/auth
+        strip_path: true
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 100
+              policy: local
+              fault_tolerant: true
+    plugins:
+      - name: cors
+
+  # User Service
+  - name: user-service
+    url: http://user-service:3002
+    routes:
+      - name: user-routes
+        paths:
+          - /api/users
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+      - name: acl
+        config:
+          allow:
+            - admin
+            - hr_admin
+            - recruiter
+
+  # Job Service
+  - name: job-service
+    url: http://job-service:3003
+    routes:
+      - name: job-routes
+        paths:
+          - /api/jobs
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+      - name: acl
+        config:
+          allow:
+            - admin
+            - hr_admin
+            - hiring_manager
+            - recruiter
+
+  # Candidate Service
+  - name: candidate-service
+    url: http://candidate-service:3004
+    routes:
+      - name: candidate-routes
+        paths:
+          - /api/candidates
+          - /api/applications
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+      - name: acl
+        config:
+          allow:
+            - admin
+            - hr_admin
+            - hiring_manager
+            - recruiter
+            - interviewer
+
+  # Video Interview Service
+  - name: video-service
+    url: http://video-service:3005
+    routes:
+      - name: video-routes
+        paths:
+          - /api/interviews
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+      - name: rate-limiting
+        config:
+          minute: 30
+          policy: local
+
+  # Test Engine
+  - name: test-engine
+    url: http://test-engine:3007
+    routes:
+      - name: test-routes
+        paths:
+          - /api/tests
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+
+  # AI Service
+  - name: ai-service
+    url: http://ai-service:8000
+    routes:
+      - name: ai-routes
+        paths:
+          - /api/ai
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+      - name: rate-limiting
+        config:
+          minute: 50
+          policy: local
+
+  # Workflow Service
+  - name: workflow-service
+    url: http://workflow-service:3009
+    routes:
+      - name: workflow-routes
+        paths:
+          - /api/workflows
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+      - name: acl
+        config:
+          allow:
+            - admin
+            - hr_admin
+            - hiring_manager
+
+  # Notification Service
+  - name: notification-service
+    url: http://notification-service:3010
+    routes:
+      - name: notification-routes
+        paths:
+          - /api/notifications
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+
+  # Analytics Service
+  - name: analytics-service
+    url: http://analytics-service:3011
+    routes:
+      - name: analytics-routes
+        paths:
+          - /api/analytics
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+      - name: acl
+        config:
+          allow:
+            - admin
+            - hr_admin
+            - hiring_manager
+
+  # Billing Service
+  - name: billing-service
+    url: http://billing-service:3012
+    routes:
+      - name: billing-routes
+        paths:
+          - /api/billing
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: jwt
+      - name: acl
+        config:
+          allow:
+            - admin
+            - hr_admin
+
+# ============================================
+# Plugins
+# ============================================
+
+plugins:
+  # CORS Configuration
+  - name: cors
+    config:
+      origins:
+        - "*"
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      headers:
+        - Accept
+        - Authorization
+        - Content-Type
+        - X-Tenant-ID
+        - X-Request-ID
+      exposed_headers:
+        - X-Total-Count
+        - X-Page-Count
+      credentials: true
+      max_age: 3600
+
+  # Rate Limiting (Global)
+  - name: rate-limiting
+    config:
+      minute: 1000
+      hour: 10000
+      policy: local
+      fault_tolerant: true
+      hide_client_headers: false
+
+  # IP Restriction
+  - name: ip-restriction
+    config:
+      allow:
+        - 0.0.0.0/0
+      deny: []
+
+  # Request Size Limiting
+  - name: request-size-limiting
+    config:
+      allowed_payload_size: 128
+      size_unit: megabytes
+      require_content_length: false
+
+  # Response Rate Limiting
+  - name: response-ratelimiting
+    config:
+      header_x_ratelimit_limit_remaining:
+        - Minute
+      header_x_ratelimit_limit:
+        - Minute
+      header_x_ratelimit_reset:
+        - Minute
+
+  # Correlation ID
+  - name: correlation-id
+    config:
+      header_name: X-Request-ID
+      generator: uuid
+      echo_downstream: true
+
+  # Loggly
+  - name: loggly
+    config:
+      host: logs-01.loggly.com
+      port: 514
+      key: YOUR_LOGGLY_KEY
+
+  # Prometheus Metrics
+  - name: prometheus
+    config:
+      per_consumer: true
+
+# ============================================
+# Consumers (API Clients)
+# ============================================
+
+consumers:
+  - username: mobile-app
+    keyauth_credentials:
+      - key: mobile-app-secret-key
+  - username: web-app
+    keyauth_credentials:
+      - key: web-app-secret-key
+  - username: integration
+    keyauth_credentials:
+      - key: integration-secret-key
